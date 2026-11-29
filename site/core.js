@@ -439,7 +439,16 @@ export function gapTrend(pts, key, days) {
 }
 
 /**
- * Times at which the gaps can change: every release date from the frontier start on,
+ * First date of the gap series (chart, trend lines and intervals). Before it, each group's
+ * series rests on one or two models whose inclusion depends on the GPT-4 cutoff: in Nov 2026
+ * Epoch lowered GPT-4's ECI by about 4 points, which let in Qwen2-72B (Jun 2024) at ~15 months
+ * behind and flipped the China trend's sign. Models released earlier still count: each date
+ * compares the best model available by then.
+ */
+export const GAP_START = "2024-10-01";
+
+/**
+ * Times at which the gaps can change: GAP_START, then every release date after it,
  * plus the date the data was retrieved, so the latest gap runs up to "now".
  * Built from all models, so every benchmark selection (and the precomputed
  * intervals) shares the same grid.
@@ -448,8 +457,8 @@ export function gapTrend(pts, key, days) {
  * gap in some resamples. Skipping it would put interval changes on the wrong dates.
  */
 export function releaseGrid(data) {
-  const t0 = toYear(data.frontierStart ?? data.models[0].date);
-  const ts = new Set(data.models.map((m) => toYear(m.date)).filter((t) => t >= t0));
+  const t0 = Math.max(toYear(data.frontierStart ?? data.models[0].date), toYear(GAP_START));
+  const ts = new Set([t0, ...data.models.map((m) => toYear(m.date)).filter((t) => t >= t0)]);
   if (data.retrieved) ts.add(Math.max(toYear(data.retrieved), ...ts));
   return [...ts].sort((a, b) => a - b);
 }
