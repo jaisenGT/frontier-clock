@@ -1,0 +1,96 @@
+# Check Epoch AI's benchmark data once a day. When it has changed: rebuild the site data,
+# recompute the 90% intervals, regenerate the link-preview image, commit to main and deploy.
+# Every update is published; one that looks unusual (see cli/check_update.mjs) also opens a
+# GitHub issue, which emails the repository owner. Run it by hand from the Actions tab.
+name: Update Epoch data
+
+on:
+  schedule:
+    - cron: "17 9 * * *"   # daily, 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit the new data
+  issues: write     # open an issue when an update looks unusual
+  actions: write    # start the deploy workflow (a push made here doesn't trigger it)
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download Epoch data and rebuild
+        id: build
+        run: |
+          cp site/data/frontier_clock.json "$RUNNER_TEMP/old.json"
+          python scripts/build_data.py
+          old=$(jq -r .version "$RUNNER_TEMP/old.json")
+          new=$(jq -r .version site/data/frontier_clock.json)
+          if [ "$old" = "$new" ]; then
+            echo "Epoch data unchanged (version $new)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Epoch data changed: $old -> $new"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compare with the previous data
+        id: check
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          node cli/check_update.mjs "$RUNNER_TEMP/old.json" site/data/frontier_clock.json "$RUNNER_TEMP/report.md" | tail -1 >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Recompute 90% intervals
+        if: steps.build.outputs.changed == 'true'
+        run: node cli/precompute_intervals.mjs
+
+      - name: Regenerate the link-preview image
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          python scripts/serve.py 8765 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8765/ > /dev/null && break; sleep 1; done
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=1 \
+            --window-size=1200,630 --virtual-time-budget=15000 \
+            --screenshot=site/og.png http://localhost:8765/og-card.html
+
+      - name: Commit and push
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/frontier_clock.json site/data/intervals.json site/og.png
+          retrieved=$(jq -r .retrieved site/data/frontier_clock.json)
+          { echo "Update Epoch data ($retrieved)"; echo; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/msg.txt"
+          git commit -F "$RUNNER_TEMP/msg.txt"
+          git push
+
+      - name: Deploy the site
+        if: steps.build.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
+
+      - name: Open an issue if the update looks unusual
+        if: steps.build.outputs.changed == 'true' && steps.check.outputs.unusual == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          retrieved=$(jq -r .retrieved site/data/frontier_clock.json)
+          { echo "This update was published, but something in it looks unusual. Check frontierclock.org and decide whether anything needs changing."; echo; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "Epoch data update ($retrieved) needs a look" --body-file "$RUNNER_TEMP/issue.md"

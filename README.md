@@ -31,6 +31,8 @@ All analysis lives in [site/core.js](site/core.js), a dependency-free ES module 
 | `cli/analyze.mjs` | Same analysis from the command line |
 | `IDEAS.md` | Possible extensions (not yet implemented unless marked) |
 | `cli/precompute_intervals.mjs` | Precomputes bootstrap intervals into `site/data/intervals.json` for all-benchmarks and each single domain, every curve mode and minimum; custom selections are computed in the browser |
+| `cli/check_update.mjs` | Compares a data refresh with the previous data and flags anything unusual |
+| `.github/workflows/update-data.yml` | Daily automatic data update (see below) |
 
 ## Usage
 
@@ -45,12 +47,21 @@ python scripts/serve.py                 # open http://localhost:8765 (no caching
 # link-preview image (after a data refresh): with the server running, screenshot the card page at 1200x630
 chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630   --virtual-time-budget=15000 --screenshot=site/og.png http://localhost:8765/og-card.html
 
+# compare a refresh with the previous data (what the automatic update reports)
+node cli/check_update.mjs old.json site/data/frontier_clock.json
+
 # command line
 node cli/analyze.mjs --validate                          # compare with Epoch ECI
 node cli/analyze.mjs --mode broken --domain "Math" --top 20
 ```
 
 Modes: `step`, `interp`, `linear`, `broken`. Domains are listed in `data/domains.json`.
+
+## Automatic data updates
+
+[`.github/workflows/update-data.yml`](.github/workflows/update-data.yml) checks Epoch's data once a day (09:17 UTC). If the data version has changed, it rebuilds `site/data/`, recomputes the intervals, regenerates `og.png`, commits to `main` and starts the deploy. [`cli/check_update.mjs`](cli/check_update.mjs) compares the update with the previous data; the comparison goes in the commit message and the run's summary. If anything looks unusual (a headline gap moving 3+ months, a trend changing sign or moving 2+ months/year, old models appearing inside the gap chart's window, a group's best model disappearing, a new model without a group, a new benchmark without a domain), the update is still published but the workflow also opens a GitHub issue. It can also be run by hand from the Actions tab.
+
+GitHub pauses scheduled workflows in public repositories after 60 days without repository activity, and emails the owner; re-enable it from the Actions tab.
 
 ## Known limitations
 
