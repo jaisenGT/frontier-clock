@@ -384,7 +384,10 @@ export function runningBest(rows, grid) {
   let k = 0, best = null, bestC = -Infinity;
   for (const T of grid) {
     while (k < sorted.length && sorted[k].t <= T) {
-      if (!best || sorted[k].fdate > best.fdate) best = sorted[k];
+      // Latest frontier-equivalent date wins; on a tie (common with the running max, where every
+      // model between two records gets the same date), the more capable model.
+      const r = sorted[k];
+      if (!best || r.fdate > best.fdate || (r.fdate === best.fdate && r.c > best.c)) best = r;
       bestC = Math.max(bestC, sorted[k].c);
       k++;
     }
