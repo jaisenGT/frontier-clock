@@ -154,8 +154,11 @@ def build():
         "benchmarks": benchmarks,
         "scores": triples,
     }
-    # Content hash, so precomputed intervals can be matched to the data they came from.
-    out["version"] = hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()[:12]
+    # Content hash, so precomputed intervals can be matched to the data they came from. It leaves
+    # out the download date, so re-downloading unchanged data keeps the version (the daily update
+    # workflow only rebuilds when the version changes).
+    content = {k: v for k, v in out.items() if k != "retrieved"}
+    out["version"] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()[:12]
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(json.dumps(out, separators=(",", ":")))
     print(f"Wrote {OUT_FILE.relative_to(ROOT)}: {len(models)} models, "

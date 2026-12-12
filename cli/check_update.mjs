@@ -82,9 +82,9 @@ const other = added.filter((m) => m.group === "Other");
 if (other.length) flags.push(`New models without a group (missing organization, country or access, see data/model_overrides.json): ${other.map((m) => m.name).join(", ")}.`);
 const oldBench = new Set(oldData.benchmarks.map((b) => b.name));
 const newBench = newData.benchmarks.filter((b) => !oldBench.has(b.name));
-const unclassified = newBench.filter((b) => !b.domain);
+const unclassified = newBench.filter((b) => !b.domain || b.domain === "Unclassified"); // the build labels unmapped benchmarks "Unclassified"
 if (unclassified.length) flags.push(`New benchmarks without a domain (add them to data/domains.json): ${unclassified.map((b) => b.name).join(", ")}.`);
-if (newBench.length > unclassified.length) notes.push(`New benchmarks: ${newBench.filter((b) => b.domain).map((b) => `${b.name} (${b.domain})`).join(", ")}.`);
+if (newBench.length > unclassified.length) notes.push(`New benchmarks: ${newBench.filter((b) => !unclassified.includes(b)).map((b) => `${b.name} (${b.domain})`).join(", ")}.`);
 const goneBench = oldData.benchmarks.filter((b) => !newData.benchmarks.some((x) => x.name === b.name));
 if (goneBench.length) notes.push(`Benchmarks no longer included: ${goneBench.map((b) => b.name).join(", ")}.`);
 

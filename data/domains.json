@@ -40,7 +40,8 @@
       "SimpleQA Verified",
       "MMLU",
       "TriviaQA",
-      "Surface Evolver Bench"
+      "Surface Evolver Bench",
+      "CritPt v2"
     ],
     "Reasoning, games & puzzles": [
       "ARC-AGI",
